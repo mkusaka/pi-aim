@@ -140,10 +140,43 @@ test("e2e: --goal-file starts the goal at startup", async () => {
     await writeFile(path, "Create a.txt\ncontaining hi\n");
     const errors: string[] = [];
     s.session.extensionRunner.setFlagValue("goal-file", path);
-    await s.session.bindExtensions({ onError: (e) => errors.push(e.error) });
+    await s.session.bindExtensions({
+      mode: "rpc",
+      onError: (e) => errors.push(e.error),
+    });
     await s.session.waitForIdle();
     assert.deepEqual(errors, []);
     assert.equal(s.goal().objective, "Create a.txt\ncontaining hi");
+    assert.equal(s.goal().status, "complete", s.trace());
+  } finally {
+    await s.close();
+  }
+});
+
+test("e2e: print mode starts the goal with the given prompt and keeps going", async () => {
+  const s = await session(
+    [
+      say("Started."),
+      bash("printf hi > a.txt && cat a.txt"),
+      claim("complete"),
+      say("Done."),
+    ],
+    [{ status: "verified", reason: "cat shows hi" }],
+  );
+  try {
+    const errors: string[] = [];
+    s.session.extensionRunner.setFlagValue(
+      "goal",
+      "Create a.txt containing hi",
+    );
+    await s.session.bindExtensions({
+      mode: "print",
+      onError: (e) => errors.push(e.error),
+    });
+    await s.session.waitForIdle();
+    assert.deepEqual(errors, []);
+    assert.equal(s.goal().status, "active", s.trace());
+    await s.session.prompt("Work on the goal.");
     assert.equal(s.goal().status, "complete", s.trace());
   } finally {
     await s.close();

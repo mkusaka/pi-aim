@@ -226,7 +226,7 @@ export default function aim(pi: ExtensionAPI) {
     pi.appendEntry(goalEntryType, goal);
     showStatus(ctx, goal);
   };
-  const kick = (ctx: ExtensionContext, goal: GoalState) => {
+  const kick = (ctx: ExtensionContext, goal: GoalState, triggerTurn = true) => {
     idleRuns = 0;
     workCalls = 0;
     rejectedAt = undefined;
@@ -237,7 +237,7 @@ export default function aim(pi: ExtensionAPI) {
           content: continuationPrompt(goal),
           display: false,
         },
-        { triggerTurn: true, deliverAs: "followUp" },
+        { triggerTurn, deliverAs: "followUp" },
       );
     } catch (error) {
       ctx.ui.notify(`Could not start goal work: ${message(error)}`, "error");
@@ -252,14 +252,22 @@ export default function aim(pi: ExtensionAPI) {
     },
   });
 
-  const begin = async (ctx: ExtensionContext, objective: string) => {
+  const begin = async (
+    ctx: ExtensionContext,
+    objective: string,
+    fromFlag = false,
+  ) => {
     const started = await startGoal(ctx, objective);
     save(ctx, started);
     ctx.ui.notify(
       await goalStatus(ctx, started),
       started.status === "blocked" ? "error" : "info",
     );
-    if (started.status === "active") kick(ctx, started);
+    // In print mode (pi -p) the CLI prompt starts the run, and a run started here would
+    // collide with it. A goal from --goal/--goal-file is only queued there; the prompt's
+    // run picks it up and agent_before_settle keeps it going.
+    if (started.status === "active")
+      kick(ctx, started, !(fromFlag && ctx.mode === "print"));
   };
 
   pi.registerFlag("goal", {
@@ -285,7 +293,7 @@ export default function aim(pi: ExtensionAPI) {
       typeof path === "string" ? await readFile(path, "utf8") : String(inline)
     ).trim();
     if (!objective) throw new Error("The goal objective is empty");
-    await begin(ctx, objective);
+    await begin(ctx, objective, true);
   });
   pi.on("tool_call", (event) => {
     if (ownTools.has(event.toolName)) return;

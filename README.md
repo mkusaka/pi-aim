@@ -25,7 +25,7 @@ pi install npm:pi-aim
 - `/goal status` shows the goal and re-checks that the saved evaluator is still available (it is never re-selected).
 - `/goal resume` resumes a paused or blocked goal.
 - `/goal clear` removes the goal.
-- `pi --goal "<objective>"` or `pi --goal-file <path>` starts a goal when pi launches, like `/goal <objective>`. A multi-line goal from a heredoc: `pi --goal "$(cat <<'EOF' ... EOF)"`.
+- `pi --goal "<objective>"` or `pi --goal-file <path>` starts a goal when pi launches, like `/goal <objective>`. A multi-line goal from a heredoc: `pi --goal "$(cat <<'EOF' ... EOF)"`. In print mode (`pi -p`) the goal does not start a run by itself; pass a prompt too, for example `pi -p --goal "<objective>" "Work on the goal."`, and the goal keeps that run going until it completes, pauses or blocks.
 
 ```
 Goal: Implement authentication
