@@ -85,6 +85,8 @@ function harness(
     registerTool: (tool: any) => tools.set(tool.name, tool),
     registerShortcut: (key: string, options: any) =>
       (shortcut = { key, ...options }),
+    registerFlag: () => {},
+    getFlag: () => undefined,
     on: (name: string, handler: any) => handlers.set(name, handler),
     appendEntry: (customType: string, data: unknown) =>
       entries.push({ type: "custom", customType, data }),

@@ -1,7 +1,7 @@
 // End-to-end against a real pi AgentSession with a scripted (faux) model, so the
 // extension contract (agent_before_settle, agent_settled, tools, commands) is pi's, not a mock.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -125,6 +125,26 @@ test("e2e: work, verified completion, loop stops", async () => {
     assert.equal(s.goal().status, "complete", s.trace());
     assert.equal(await readFile(join(s.dir, "a.txt"), "utf8"), "hi");
     assert.match(s.evaluatorPrompts[0]!, /printf hi > a\.txt/);
+  } finally {
+    await s.close();
+  }
+});
+
+test("e2e: --goal-file starts the goal at startup", async () => {
+  const s = await session(
+    [bash("printf hi > a.txt && cat a.txt"), claim("complete"), say("Done.")],
+    [{ status: "verified", reason: "cat shows hi" }],
+  );
+  try {
+    const path = join(s.dir, "goal.md");
+    await writeFile(path, "Create a.txt\ncontaining hi\n");
+    const errors: string[] = [];
+    s.session.extensionRunner.setFlagValue("goal-file", path);
+    await s.session.bindExtensions({ onError: (e) => errors.push(e.error) });
+    await s.session.waitForIdle();
+    assert.deepEqual(errors, []);
+    assert.equal(s.goal().objective, "Create a.txt\ncontaining hi");
+    assert.equal(s.goal().status, "complete", s.trace());
   } finally {
     await s.close();
   }

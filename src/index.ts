@@ -252,9 +252,40 @@ export default function aim(pi: ExtensionAPI) {
     },
   });
 
-  pi.on("session_start", (_event, ctx) => {
+  const begin = async (ctx: ExtensionContext, objective: string) => {
+    const started = await startGoal(ctx, objective);
+    save(ctx, started);
+    ctx.ui.notify(
+      await goalStatus(ctx, started),
+      started.status === "blocked" ? "error" : "info",
+    );
+    if (started.status === "active") kick(ctx, started);
+  };
+
+  pi.registerFlag("goal", {
+    type: "string",
+    description: "Start a goal with this objective",
+  });
+  pi.registerFlag("goal-file", {
+    type: "string",
+    description: "Start a goal with the objective read from this file",
+  });
+
+  pi.on("session_start", async (event, ctx) => {
     idleRuns = 0;
     showStatus(ctx, currentGoal(ctx));
+    // Flags apply once per process, like typing /goal; reload/new/resume/fork keep the session's goal.
+    if (event.reason !== "startup") return;
+    const inline = pi.getFlag("goal");
+    const path = pi.getFlag("goal-file");
+    if (typeof inline !== "string" && typeof path !== "string") return;
+    if (typeof inline === "string" && typeof path === "string")
+      throw new Error("Use either --goal or --goal-file, not both");
+    const objective = (
+      typeof path === "string" ? await readFile(path, "utf8") : String(inline)
+    ).trim();
+    if (!objective) throw new Error("The goal objective is empty");
+    await begin(ctx, objective);
   });
   pi.on("tool_call", (event) => {
     if (ownTools.has(event.toolName)) return;
@@ -441,13 +472,7 @@ export default function aim(pi: ExtensionAPI) {
         kick(ctx, resumed);
         return;
       }
-      const started = await startGoal(ctx, text);
-      save(ctx, started);
-      ctx.ui.notify(
-        await goalStatus(ctx, started),
-        started.status === "blocked" ? "error" : "info",
-      );
-      if (started.status === "active") kick(ctx, started);
+      await begin(ctx, text);
     },
   });
 }
