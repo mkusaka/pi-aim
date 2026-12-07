@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Type } from "@earendil-works/pi-ai";
 import {
   type ExtensionAPI,
   type ExtensionContext,
   getAgentDir,
   type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { evaluate } from "./verification/evaluator.ts";
 import {
   type EvaluatorConfig,
