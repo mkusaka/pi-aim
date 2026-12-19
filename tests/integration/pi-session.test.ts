@@ -68,7 +68,7 @@ async function session(worker: Step[], verdicts: object[] = []) {
     thinkingLevel: "off",
     modelRuntime,
     resourceLoader,
-    tools: ["bash", "get_goal", "update_goal"],
+    tools: ["bash", "get_goal", "create_goal", "update_goal"],
     sessionManager: SessionManager.inMemory(dir),
     settingsManager: SettingsManager.inMemory({
       compaction: { enabled: false, keepRecentTokens: 1 },
@@ -125,6 +125,36 @@ test("e2e: work, verified completion, loop stops", async () => {
     assert.equal(s.goal().status, "complete", s.trace());
     assert.equal(await readFile(join(s.dir, "a.txt"), "utf8"), "hi");
     assert.match(s.evaluatorPrompts[0]!, /printf hi > a\.txt/);
+  } finally {
+    await s.close();
+  }
+});
+
+test("e2e: the agent creates its own goal and works it to verified completion", async () => {
+  const s = await session(
+    [
+      fauxAssistantMessage(
+        fauxToolCall("create_goal", {
+          objective: "Create a.txt containing hi",
+        }),
+        { stopReason: "toolUse" },
+      ),
+      fauxAssistantMessage(
+        fauxToolCall("create_goal", { objective: "Something else" }),
+        { stopReason: "toolUse" },
+      ),
+      bash("printf hi > a.txt && cat a.txt"),
+      claim("complete"),
+      say("Done."),
+    ],
+    [{ status: "verified", reason: "cat shows hi" }],
+  );
+  try {
+    await s.session.prompt("Set yourself a goal and finish it.");
+    await s.session.waitForIdle();
+    assert.equal(s.goal().objective, "Create a.txt containing hi", s.trace());
+    assert.equal(s.goal().status, "complete", s.trace());
+    assert.match(s.trace(), /already active/);
   } finally {
     await s.close();
   }

@@ -22,7 +22,7 @@ import {
 
 export const goalEntryType = "pi-aim-goal";
 const continueType = "pi-aim-continue";
-const ownTools = new Set(["get_goal", "update_goal"]);
+const ownTools = new Set(["get_goal", "create_goal", "update_goal"]);
 /** Consecutive runs without any non-goal tool call before the loop pauses. */
 const maxIdleRuns = 3;
 // ponytail: fixed evidence window, newest tool output wins; summarize older output if goals outgrow it.
@@ -381,6 +381,39 @@ export default function aim(pi: ExtensionAPI) {
         content: [
           { type: "text", text: goal ? JSON.stringify(goal) : "No goal" },
         ],
+        details: undefined,
+      };
+    },
+  });
+
+  pi.registerTool({
+    name: "create_goal",
+    label: "Create Goal",
+    description:
+      "Start a goal with this objective, like /goal <objective>. While it is active you keep working across turns until an independent evaluator verifies it complete. Fails while another goal is active, paused or blocked.",
+    parameters: Type.Object({
+      objective: Type.String({
+        description:
+          "The full objective, with every requirement that must be proven for completion.",
+      }),
+    }),
+    executionMode: "sequential",
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const objective = params.objective.trim();
+      if (!objective) throw new Error("The goal objective is empty");
+      const goal = currentGoal(ctx);
+      // The agent must not replace a goal the user still owns; /goal clear frees the slot.
+      if (goal && goal.status !== "complete")
+        throw new Error(`A goal is already ${goal.status}: ${goal.objective}`);
+      const started = await startGoal(ctx, objective);
+      save(ctx, started);
+      const status = await goalStatus(ctx, started);
+      if (started.status !== "active") throw new Error(status);
+      // This run is already going; agent_before_settle continues it while the goal is active.
+      idleRuns = 0;
+      rejectedAt = undefined;
+      return {
+        content: [{ type: "text", text: `Goal started.\n${status}` }],
         details: undefined,
       };
     },
