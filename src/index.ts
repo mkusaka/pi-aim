@@ -263,11 +263,11 @@ export default function aim(pi: ExtensionAPI) {
       await goalStatus(ctx, started),
       started.status === "blocked" ? "error" : "info",
     );
-    // In print mode (pi -p) the CLI prompt starts the run, and a run started here would
-    // collide with it. A goal from --goal/--goal-file is only queued there; the prompt's
-    // run picks it up and agent_before_settle keeps it going.
-    if (started.status === "active")
-      kick(ctx, started, !(fromFlag && ctx.mode === "print"));
+    // In print and JSON modes the CLI prompt starts the run. Queue a flag goal
+    // without starting a competing run; agent_before_settle keeps the goal going.
+    const waitForCliPrompt =
+      fromFlag && (ctx.mode === "print" || ctx.mode === "json");
+    if (started.status === "active") kick(ctx, started, !waitForCliPrompt);
   };
 
   pi.registerFlag("goal", {

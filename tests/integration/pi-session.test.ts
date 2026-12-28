@@ -183,35 +183,42 @@ test("e2e: --goal-file starts the goal at startup", async () => {
   }
 });
 
-test("e2e: print mode starts the goal with the given prompt and keeps going", async () => {
-  const s = await session(
-    [
-      say("Started."),
-      bash("printf hi > a.txt && cat a.txt"),
-      claim("complete"),
-      say("Done."),
-    ],
-    [{ status: "verified", reason: "cat shows hi" }],
-  );
-  try {
-    const errors: string[] = [];
-    s.session.extensionRunner.setFlagValue(
-      "goal",
-      "Create a.txt containing hi",
+for (const mode of ["print", "json"] as const) {
+  const flag = mode === "print" ? "goal" : "goal-file";
+  test(`e2e: ${mode} mode with --${flag} starts work from the CLI prompt`, async () => {
+    const s = await session(
+      [
+        say("Started."),
+        bash("printf hi > a.txt && cat a.txt"),
+        claim("complete"),
+        say("Done."),
+      ],
+      [{ status: "verified", reason: "cat shows hi" }],
     );
-    await s.session.bindExtensions({
-      mode: "print",
-      onError: (e) => errors.push(e.error),
-    });
-    await s.session.waitForIdle();
-    assert.deepEqual(errors, []);
-    assert.equal(s.goal().status, "active", s.trace());
-    await s.session.prompt("Work on the goal.");
-    assert.equal(s.goal().status, "complete", s.trace());
-  } finally {
-    await s.close();
-  }
-});
+    try {
+      const objective = "Create a.txt containing hi";
+      const path = join(s.dir, "goal.md");
+      if (flag === "goal-file") await writeFile(path, objective);
+      s.session.extensionRunner.setFlagValue(
+        flag,
+        flag === "goal-file" ? path : objective,
+      );
+      const errors: string[] = [];
+      await s.session.bindExtensions({
+        mode,
+        onError: (e) => errors.push(e.error),
+      });
+      // Like the CLI, send the first prompt without waiting for any startup run.
+      assert.equal(s.goal().status, "active", s.trace());
+      await s.session.prompt("Work on the goal.");
+      assert.deepEqual(errors, []);
+      assert.equal(s.goal().objective, objective);
+      assert.equal(s.goal().status, "complete", s.trace());
+    } finally {
+      await s.close();
+    }
+  });
+}
 
 test("e2e: rejected claim keeps the goal active and work continues across turns", async () => {
   const s = await session(
